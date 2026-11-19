@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Report Review</title>
+<style>
+  :root { --bg: #f6f5f2; --card: #fff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e2e0da; --accent: #1a73e8; --warn: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #201f1d; --ink: #ecebe7; --muted: #9a9892; --line: #34332f; --accent: #8ab4f8; --warn: #f2b8b5; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 48px auto; padding: 0 16px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+  aside { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+  aside ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  aside li { display: grid; gap: 2px; }
+  aside a { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+  aside a:hover { color: var(--accent); text-decoration: underline; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .pill { display: inline-block; padding: 0 6px; border-radius: 99px; border: 1px solid var(--line); margin-right: 6px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  #clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+  textarea { width: 100%; min-height: 280px; margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); color: var(--ink); font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  #send { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  #skip { margin-left: auto; color: var(--warn); }
+  #status { color: var(--muted); margin-top: 12px; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Today's report</h1>
+    <span id="clock"></span>
+  </header>
+  <div class="layout">
+    <section>
+      <textarea id="text" spellcheck="true" aria-label="Report text"></textarea>
+      <div class="row">
+        <button id="send">Send now</button>
+        <button id="regen">Regenerate</button>
+        <button id="skip">Skip today</button>
+      </div>
+      <div id="status" role="status"></div>
+    </section>
+    <aside aria-labelledby="prs-title">
+      <h2 id="prs-title">Pull requests (not sent)</h2>
+      <ul id="prs"></ul>
+    </aside>
+  </div>
+</main>
+<script>
+  const text = document.getElementById("text");
+  const status = document.getElementById("status");
+  const buttons = document.querySelectorAll("button");
+  text.value = __DRAFT__;
+
+  function renderPrs(prs) {
+    const list = document.getElementById("prs");
+    list.replaceChildren(...prs.map(pr => {
+      const li = document.createElement("li");
+      const a = Object.assign(document.createElement("a"), { href: pr.url, target: "_blank", rel: "noopener", textContent: pr.title });
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const pill = Object.assign(document.createElement("span"), { className: "pill", textContent: pr.status });
+      meta.append(pill, pr.project);
+      li.append(a, meta);
+      return li;
+    }));
+    if (!prs.length) list.textContent = "No pull requests in today's window.";
+  }
+  renderPrs(__PRS__);
+
+  async function post(path, body = "") {
+    const res = await fetch(path, { method: "POST", headers: { "X-Report": "1" }, body });
+    return res.json();
+  }
+
+  function finish(msg) {
+    status.textContent = msg + ". You can close this tab.";
+    buttons.forEach(b => b.disabled = true);
+    text.readOnly = true;
+  }
+
+  async function act(path, body, busy) {
+    status.textContent = busy;
+    buttons.forEach(b => b.disabled = true);
+    try {
+      const r = await post(path, body);
+      if (r.done) return finish(r.msg);
+      if (path === "/regen") { text.value = r.text; renderPrs(r.prs); }
+      status.textContent = r.msg;
+      buttons.forEach(b => b.disabled = false);
+    } catch {
+      finish("Review window closed, the 5:00 PM job will handle sending");
+    }
+  }
+
+  let timer;
+  text.addEventListener("input", () => {
+    clearTimeout(timer);
+    status.textContent = "Editing…";
+    timer = setTimeout(() => post("/save", text.value).then(r => status.textContent = "Saved. Your edits go out at 5:00 PM."), 600);
+  });
+
+  document.getElementById("send").onclick = () => act("/send", text.value, "Sending…");
+  document.getElementById("regen").onclick = () => act("/regen", "", "Regenerating with AI…");
+  document.getElementById("skip").onclick = () => act("/skip", "", "Skipping…");
+
+  function tick() {
+    const left = new Date().setHours(17, 0, 0, 0) - Date.now();
+    const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+    document.getElementById("clock").textContent =
+      left > 0 ? `Auto-sends in ${m}:${String(s).padStart(2, "0")}` : "Auto-send time passed";
+  }
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>
