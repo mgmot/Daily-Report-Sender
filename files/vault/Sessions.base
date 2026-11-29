@@ -1,0 +1,49 @@
+filters:
+  and:
+    - file.inFolder("Claude/Sessions")
+    - file.ext == "md"
+formulas:
+  folder: file.folder.replace("Claude/Sessions/", "")
+properties:
+  formula.folder:
+    displayName: Project
+  note.updated:
+    displayName: Updated
+views:
+  - type: table
+    name: Recent
+    limit: 20
+    order:
+      - file.name
+      - formula.folder
+      - title
+      - updated
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: This project
+    limit: 15
+    filters:
+      and:
+        - file.inFolder("Claude/Sessions/" + this.file.name)
+    order:
+      - file.name
+      - title
+      - updated
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: This day
+    filters:
+      and:
+        - file.name.startsWith(this.file.name)
+    order:
+      - file.name
+      - formula.folder
+      - title
+      - updated
+    sort:
+      - property: file.mtime
+        direction: ASC

@@ -42,6 +42,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.path in ("/chat.js", "/review.js"):
+            return self.reply((here / self.path[1:]).read_text(), "text/javascript")
         page = (here / "review.html").read_text()
         page = page.replace("__DRAFT__", json.dumps(draft.read_text())).replace("__PRS__", pr_list())
         self.reply(page, "text/html")
