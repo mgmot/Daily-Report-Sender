@@ -22,9 +22,8 @@ row = lambda repo, branch, *segs: {"repo": repo, "branch": branch, "start": segs
 (folder / "bad.json").write_text("not json")
 
 out = times.main(str(folder), at("17:00", "2026-11-26"), at("17:00"))
-assert out["dash/12-fix"] == "11.27 09:00–11:30, Claude ~1.5h", out
-assert out["api/7-x"] == "11.26 15:00 → 11.27 12:00, Claude ~1h today, ~3h total", out
-assert out["api/main"] == "11.27 16:00–16:30, Claude ~0.5h", out
-assert out["api/3-y"] == "11.27 13:00–13:30, Claude ~0.5h", out
+assert out["dash/12-fix"] == "1.5", out
+assert out["api/7-x"] == "1", "only today's time counts, Thursday's 2h is outside the window"
+assert out["api/main"] == "0.5" and out["api/3-y"] == "0.5", out
 assert "dash/main" not in out, "main work moved to the next branch made that day"
 print("ok")

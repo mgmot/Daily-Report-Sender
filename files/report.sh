@@ -91,7 +91,7 @@ worked() {
 
 timed() {
   jq --argjson w "$(/usr/bin/python3 "$dir/times.py" "$dir/sessions" "$since" "$until" 2>/dev/null || echo '{}')" \
-    'map(. + {when: $w["\(.repo)/\(.branch)"]})' <<<"$1"
+    'map(. + {hours: $w["\(.repo)/\(.branch)"]})' <<<"$1"
 }
 
 build() {
@@ -105,7 +105,7 @@ build() {
   items=$(polish "$json") || items=$(jq -c 'map({summary: .title, details: ((.commits - [.title])
     + if .uncommitted then ["Not committed yet: " + (.files[:4] | join(", "))] else [] end)})' <<<"$json")
   jq --argjson items "$items" '[., $items] | transpose | map(.[0] + {summary: .[1].summary, details: (.[1].details[:3] | map(tostring))}
-      | .line = "- \(.summary) (\(.status)\(if .when then ", " + .when else "" end))" + (.details | map("\n    – " + .) | join("")))' <<<"$json" > "$draft.json"
+      | .line = "- \(.summary) (\(.status))\(if .hours then " · \(.hours)h" else "" end)" + (.details | map("\n    – " + .) | join("")))' <<<"$json" > "$draft.json"
   printf '%s\n\n%s\n' "$header" "$(jq -r 'group_by(.project) | map("*\(.[0].project)*\n" + (map(.line) | join("\n"))) | join("\n\n")' "$draft.json")" > "$draft"
   rm -f "$edited"
 }

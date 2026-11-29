@@ -51,11 +51,10 @@ function renderTasks(prs) {
     const hours = el("input", { type: "number", min: 0, step: 0.5, inputMode: "decimal", value: lineHours(pr) });
     hours.setAttribute("aria-label", `Hours on ${pr.title}`);
     hours.oninput = () => setHours(pr, hours.value);
-    const time = pr.when ? el("span", { className: "claude", textContent: pr.when }) : el("span");
     const li = el("li", { className: "task" },
       el("div", { className: "task-head" }, el("span", { className: "dot" }),
         el("span", { textContent: STATES[pr.status] || pr.status }), el("span", { className: "project", textContent: pr.project })),
-      title, el("div", { className: "task-foot" }, time, el("label", { className: "hours" }, hours, "h")));
+      title, el("div", { className: "task-foot" }, el("span"), el("label", { className: "hours" }, hours, "h")));
     li.dataset.status = pr.status;
     return li;
   }));

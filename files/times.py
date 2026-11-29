@@ -6,10 +6,9 @@ from collections import defaultdict
 from pathlib import Path
 
 DEFAULT_BRANCHES = {"main", "master", "develop", "dev"}
-LOOKBACK = 60 * 86400
 
 
-def load(folder, until):
+def load(folder, since, until):
     segs = []
     for f in Path(folder).glob("*.json"):
         try:
@@ -18,7 +17,7 @@ def load(folder, until):
             continue
         for r in rows:
             for s, e in r.get("segments") or [[r["start"], r["start"] + r.get("active", 0)]]:
-                if until - LOOKBACK <= s < until:
+                if s < until and e > since:
                     segs.append([s, min(e, until), r["repo"], r["branch"]])
     return sorted(segs)
 
@@ -42,41 +41,25 @@ def reassign(segs):
 
 def credit(segs, since):
     events = sorted([(s, 1, (r, b)) for s, e, r, b in segs if e > s] + [(e, -1, (r, b)) for s, e, r, b in segs if e > s])
-    live, total, today, prev = defaultdict(int), defaultdict(float), defaultdict(float), None
+    live, today, prev = defaultdict(int), defaultdict(float), None
     for t, step, key in events:
         keys = [k for k, n in live.items() if n > 0]
         if keys and t > prev:
             for k in keys:
-                total[k] += (t - prev) / len(keys)
                 today[k] += max(0, t - max(prev, since)) / len(keys)
         live[key] += step
         prev = t
-    return total, today
+    return today
 
 
 def half_hours(seconds):
     return int(seconds / 1800 + 0.5) / 2
 
 
-def describe(start, end, total, today):
-    d = lambda t: time.strftime("%m.%d", time.localtime(t))
-    hm = lambda t: time.strftime("%H:%M", time.localtime(t))
-    when = f"{d(start)} {hm(start)}" + (f"–{hm(end)}" if d(start) == d(end) else f" → {d(end)} {hm(end)}")
-    t, a = half_hours(today), half_hours(total)
-    if t:
-        return f"{when}, Claude ~{t:g}h" + (f" today, ~{a:g}h total" if a != t else "")
-    return f"{when}, Claude ~{a:g}h total" if a else when
-
-
 def main(folder, since, until):
-    segs = load(folder, until)
+    segs = load(folder, since, until)
     reassign(segs)
-    total, today = credit(segs, since)
-    spans = {}
-    for s, e, repo, branch in segs:
-        span = spans.setdefault((repo, branch), [s, e])
-        span[:] = [min(span[0], s), max(span[1], e)]
-    return {f"{r}/{b}": describe(s, e, total[(r, b)], today[(r, b)]) for (r, b), (s, e) in spans.items()}
+    return {f"{r}/{b}": f"{half_hours(t):g}" for (r, b), t in credit(segs, since).items() if half_hours(t)}
 
 
 if __name__ == "__main__":
