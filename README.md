@@ -38,7 +38,7 @@ Four parts, all on your Mac:
 
 Claude Code time is a lower bound: reading, testing in the browser, meetings and coding without Claude aren't seen. So check the hours box next to each task on the review page; it's pre-filled with that number, and whatever you type replaces it (empty removes it).
 
-**Wording.** Your Claude Code writes the lines with `claude -p` using Haiku, with no tools and none of your settings, plugins or CLAUDE.md loaded. That's about 1–2k tokens per report, a tiny part of your plan's usage. It works from the day's commit messages and uses the PR description, the linked issue and the names of the changed files for context, so a vague PR title still gives a clear line. It also sees your previous report so it doesn't repeat a line word for word; work with nothing new to say starts with "Continued:". If Claude fails and you added a Groq API key, Groq writes it instead; with neither, the line is the PR title and the details are that day's commit messages. The instructions the AI gets are in `prompt.txt`.
+**Wording.** Your Claude Code writes the lines with `claude -p` using Haiku, with no tools and none of your settings, plugins or CLAUDE.md loaded. That's about 1–2k tokens per report, a tiny part of your plan's usage. It works from the day's commit messages and uses the PR description, the linked issue and the names of the changed files for context, so a vague PR title still gives a clear line. It also sees your previous report so it doesn't repeat a line word for word; work with nothing new to say starts with "Continued:". If Claude fails and you've put a [Groq](https://console.groq.com/keys) API key in `~/.config/daily-report/groq_key` (optional, not asked by the installer), Groq writes it instead; with neither, the line is the PR title and the details are that day's commit messages. The instructions the AI gets are in `prompt.txt`.
 
 **Obsidian.** The vault at `~/Documents/Obsidian Vault` holds a note per Claude Code session (what you asked, what changed, which branches, key commands) and a daily note that gets your sent report. It's yours to browse; the report itself reads `~/.config/daily-report/sessions/`, because the background jobs aren't allowed into `~/Documents`.
 
@@ -67,16 +67,15 @@ Inside each project, lines are ordered done → in review → in progress.
 You need [Homebrew](https://brew.sh), Claude Code (logged in), [GitHub CLI](https://cli.github.com) logged in (`gh auth login`) and `jq` (`brew install gh jq`).
 
 1. Get a webhook for the Google Chat space: space name → **Apps & integrations** → **Webhooks** → **Add webhook**, then copy the URL.
-2. Optional backup writer: create a free key at [console.groq.com/keys](https://console.groq.com/keys).
-3. Clone this repo, then run the installer and paste the webhook, your name and the key when asked:
+2. Clone this repo, then run the installer and paste the webhook and your name when asked:
 
    ```
    sh install.sh
    ```
 
    It installs [Obsidian](https://obsidian.md) if it's missing, creates and opens the vault, copies the hook to `~/.claude/`, adds it to `~/.claude/settings.json` without touching your other hooks (backup: `~/.config/daily-report/state/settings.json.bak`), and schedules the 4:40 and 5:00 jobs.
-4. **Restart Claude Code** (quit every open session) so the hook loads. Times only appear for sessions started after this.
-5. Check it without sending anything:
+3. **Restart Claude Code** (quit every open session) so the hook loads. Times only appear for sessions started after this.
+4. Check it without sending anything:
 
    ```
    ~/.config/daily-report/report.sh --dry-run

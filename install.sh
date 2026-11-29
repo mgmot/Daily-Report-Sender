@@ -21,10 +21,6 @@ if [ ! -f "$dst/name" ]; then
   printf "Your name for the report header, e.g. Zolo: " && read -r who
   printf '%s\n' "$who" > "$dst/name"
 fi
-if [ ! -f "$dst/groq_key" ]; then
-  printf "Groq API key, backup writer if Claude fails (Enter to skip): " && read -r key
-  printf '%s\n' "$key" > "$dst/groq_key" && chmod 600 "$dst/groq_key"
-fi
 
 [ -d /Applications/Obsidian.app ] || brew install --cask obsidian || { echo "install Obsidian from obsidian.md, then rerun"; exit 1; }
 vault="$HOME/Documents/Obsidian Vault"
