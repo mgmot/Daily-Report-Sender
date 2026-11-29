@@ -2,6 +2,7 @@
 set -euo pipefail
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 dir="$(cd "$(dirname "$0")" && pwd)"
+gha() { local i; for i in 1 2 3; do gh api "$@" && return 0; [ "$i" = 3 ] || sleep 3; done; return 1; }
 . "$dir/local.sh"
 . "$dir/polish.sh"
 mode=${1:-send}
@@ -19,7 +20,7 @@ if [ "$mode" = auto ]; then
   [ "$(date +%u)" -gt 5 ] || [ "$(date +%H%M)" -lt 1700 ] || [ -e "$dir/state/sent-$today" ] || [ -e "$dir/state/skipped-$today" ] || /bin/bash "$0" send || true
   exit 0
 fi
-read -r me gh_name < <(gh api user --jq '"\(.login) \(.name // "")"')
+read -r me gh_name < <(gha user --jq '"\(.login) \(.name // "")"')
 [ -n "$me" ] || { echo "GitHub login failed, run: gh auth login" >&2; exit 1; }
 name=$(cat "$dir/name" 2>/dev/null || true)
 name=${name:-${gh_name:-$me}}
@@ -34,7 +35,7 @@ sent="$dir/state/sent-$today"
 skipped="$dir/state/skipped-$today"
 
 prs() {
-  { for who in author assignee; do gh api -X GET search/issues \
+  { for who in author assignee; do gha -X GET search/issues \
     -f q="$who:$me type:pr updated:>=${prev}T17:00:00+08:00" -f per_page=100 \
     --jq ".items[]
       | (.pull_request.merged_at // null | if . then fromdateiso8601 else null end) as \$m
@@ -53,7 +54,7 @@ prs() {
 }
 
 branches() {
-  gh api graphql -f q="is:issue is:open involves:$me" -f since="${prev}T17:00:00+08:00" -f query='
+  gha graphql -f q="is:issue is:open involves:$me" -f since="${prev}T17:00:00+08:00" -f query='
     query($q: String!, $since: GitTimestamp!) { search(type: ISSUE, query: $q, first: 100) { nodes { ... on Issue {
       url title body repository { name }
       linkedBranches(first: 5) { nodes { ref { name
@@ -74,7 +75,7 @@ worked() {
   local pr o r n
   jq -c '.[]' | while read -r pr; do
     read -r o r n < <(jq -r '.url | capture("github.com/(?<o>[^/]+)/(?<r>[^/]+)/pull/(?<n>[0-9]+)") | "\(.o) \(.r) \(.n)"' <<<"$pr")
-    gh api graphql -f o="$o" -f r="$r" -F n="$n" -f query='
+    gha graphql -f o="$o" -f r="$r" -F n="$n" -f query='
       query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) {
         headRefName additions deletions files(first: 100) { nodes { path } }
         closingIssuesReferences(first: 3) { nodes { title body } }

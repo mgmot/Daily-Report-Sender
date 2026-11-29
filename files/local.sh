@@ -10,7 +10,7 @@ window_files() {
 
 local_work() {
   local orgs root r owner repo commits files
-  orgs=" $(gh api user/orgs --jq '.[].login' | tr '\n' ' ') "
+  orgs=" $(gha user/orgs --jq '.[].login' | tr '\n' ' ') "
   { cat "$dir/workdirs" 2>/dev/null || echo "$HOME"; } | while IFS= read -r root; do
     find "$root" -maxdepth 4 \( -name Library -o -name node_modules -o \( -name '.?*' ! -name .git \) \) -prune -o -name .git -print 2>/dev/null || true
   done | while IFS= read -r r; do
