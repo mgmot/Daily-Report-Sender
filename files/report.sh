@@ -41,10 +41,13 @@ prs() {
       | (.pull_request.merged_at // null | if . then fromdateiso8601 else null end) as \$m
       | select((.created_at | fromdateiso8601) < $until)
       | select(.state == \"open\" or (\$m != null and \$m >= $since))
-      | {repo: (.repository_url | sub(\".*/\"; \"\")), url: .html_url, title: (.title | rtrimstr(\" \")), body: ((.body // \"\")[:1500]),
+      | {repo: (.repository_url | sub(\".*/\"; \"\")), url: .html_url, title: (.title | rtrimstr(\" \")), body: ((.body // \"\")[:5000]),
          status: (if \$m != null and \$m < $until then \"done\" elif .draft then \"in progress\" else \"in review\" end)}" || exit 1; done |
     jq -s 'unique_by(.url)' | worked && branches && local_work; } |
-    jq -s --slurpfile names "$dir/projects.json" 'group_by([.repo, (.branch // .url)])
+    jq -s --slurpfile names "$dir/projects.json" --arg ignore "$(cat "$dir/ignore" 2>/dev/null || true)" '
+      ($ignore | split("\n") | map(select(length > 0 and (startswith("#") | not)))) as $pats
+      | map(select(.title as $t | any($pats[]; . as $p | $t | test($p; "i")) | not))
+      | group_by([.repo, (.branch // .url)])
       | map(map(select(.local | not)) as $gh | (map(select(.local)) | first) as $lo
         | if $lo == null then $gh[] elif $gh == [] then $lo
           else ($gh[0] + {commits: ($gh[0].commits + $lo.commits), files: ($gh[0].files + $lo.files | unique), uncommitted: $lo.uncommitted}), $gh[1:][] end)
@@ -90,13 +93,28 @@ worked() {
   done
 }
 
+reviews() {
+  local pr api
+  gha -X GET search/issues -f q="reviewed-by:$me -author:$me type:pr updated:>=${prev}T17:00:00+08:00" -f per_page=100 \
+    --jq '.items[] | {repo: (.repository_url | sub(".*/"; "")), number, url: .html_url, title: (.title | rtrimstr(" ")), api: .pull_request.url}' |
+  while read -r pr; do
+    api=$(jq -r '.api | sub("https://api.github.com/"; "")' <<<"$pr")
+    gha -X GET "$api/reviews" -f per_page=100 --jq "any(.[]; .user.login == \"$me\" and (.submitted_at != null)
+      and ((.submitted_at | fromdateiso8601) as \$d | \$d >= $since and \$d < $until))" | grep -q true && jq -c 'del(.api)' <<<"$pr" || true
+  done | jq -sc --slurpfile names "$dir/projects.json" 'map(.project = ($names[0][.repo] // .repo)) | group_by(.project)
+    | map({project: .[0].project, repo: .[0].repo, url: null, status: "reviewed", hours: null,
+        title: "Reviewed \(length) pull request\(if length > 1 then "s" else "" end)",
+        details: map("#\(.number) " + (.title | sub("^[A-Za-z]+(\\([^)]*\\))?!?:\\s*"; "") | (.[:1] | ascii_upcase) + .[1:]))}
+      | .summary = .title | .line = "- \(.summary) (\(.status))" + (.details | map("\n    – " + .) | join("")))'
+}
+
 timed() {
   jq --argjson w "$(/usr/bin/python3 "$dir/times.py" "$dir/sessions" "$since" "$until" 2>/dev/null || echo '{}')" \
     'map(. + {hours: $w["\(.repo)/\(.branch)"]})' <<<"$1"
 }
 
 build() {
-  local json items
+  local json items rv
   json=$(prs) || { echo "$today: GitHub lookup failed" >&2; exit 1; }
   json=$(timed "$json")
   if [ "$json" = "[]" ]; then
@@ -105,8 +123,10 @@ build() {
   fi
   items=$(polish "$json") || items=$(jq -c 'map({summary: .title, details: ((.commits - [.title])
     + if .uncommitted then ["Not committed yet: " + (.files[:4] | join(", "))] else [] end)})' <<<"$json")
-  jq --argjson items "$items" '[., $items] | transpose | map(.[0] + {summary: .[1].summary, details: (.[1].details[:3] | map(tostring))}
+  jq --argjson items "$items" '[., $items] | transpose | map(.[0] + {summary: .[1].summary, details: (.[1].details[:6] | map(tostring))}
       | .line = "- \(.summary) (\(.status))\(if .hours then " · \(.hours)h" else "" end)" + (.details | map("\n    – " + .) | join("")))' <<<"$json" > "$draft.json"
+  rv=$(reviews 2>/dev/null) || rv='[]'
+  jq --argjson rv "$rv" '. + $rv' "$draft.json" > "$draft.json.new" && mv "$draft.json.new" "$draft.json"
   printf '%s\n\n%s\n' "$header" "$(jq -r 'group_by(.project) | map("*\(.[0].project)*\n" + (map(.line) | join("\n"))) | join("\n\n")' "$draft.json")" > "$draft"
   rm -f "$edited"
 }

@@ -1,5 +1,6 @@
 ask_claude() {
   command -v claude >/dev/null || return 1
+  local cfg; cfg=$(cat "$dir/claude_config_dir" 2>/dev/null || true); [ -z "$cfg" ] || export CLAUDE_CONFIG_DIR="$cfg"
   (cd "$dir/state" && perl -e 'alarm 120; exec @ARGV' claude -p --model haiku --tools "" --no-session-persistence \
     --setting-sources "" --strict-mcp-config --disable-slash-commands --output-format json \
     --system-prompt "Reply with only the JSON object the user asks for." <<<"$1") |
